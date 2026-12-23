@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Layang-Layang — Festival Langit Senja</title>
+<style>
+html,body{margin:0;height:100%;background:#1b1035;overflow:hidden;font-family:system-ui,Segoe UI,Roboto,sans-serif}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+canvas{max-width:100vw;max-height:100vh;box-shadow:0 20px 60px #0009;border-radius:10px;touch-action:none}
+</style></head><body><div id="wrap"><canvas id="c" width="960" height="540"></canvas></div>
+<script>
+"use strict";
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=960,H=540;
+const R=(a,b)=>a+Math.random()*(b-a),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+let state='title',t=0,score=0,stars=0,health=3,time=90,gust=0,gustT=0,shake=0,auto=false;
+const kite={x:300,y:300,vx:0,vy:0,tilt:0};
+let starList=[],clouds=[],rivals=[],parts=[],keys={},pointer=null;
+function reset(){state='play';t=0;score=0;stars=0;health=3;time=90;gust=0;gustT=4;shake=0;
+ kite.x=300;kite.y=300;kite.vx=kite.vy=0;starList=[];clouds=[];rivals=[];parts=[];
+ for(let i=0;i<7;i++)spawnStar();for(let i=0;i<3;i++)spawnCloud();for(let i=0;i<3;i++)spawnRival();}
+function spawnStar(){starList.push({x:R(120,W-60),y:R(60,H-170),r:13,ph:R(0,6)});}
+function spawnCloud(){clouds.push({x:R(W,W+300),y:R(50,H-200),s:R(.8,1.5),v:R(45,85)});}
+function spawnRival(){rivals.push({x:R(500,W-80),y:R(70,H-220),ph:R(0,6),hue:[190,320,45][rivals.length%3]});}
+function burst(px,py,col,n){for(let i=0;i<n;i++)parts.push({x:px,y:py,vx:R(-130,130),vy:R(-130,60),l:R(.4,.9),col});}
+addEventListener('keydown',e=>{keys[e.key]=true;if(state!=='play'&&(e.key===' '||e.key==='Enter'))reset();if(['ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();});
+addEventListener('keyup',e=>keys[e.key]=false);
+function pos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+cv.addEventListener('pointerdown',e=>{pointer=pos(e);if(state!=='play')reset();});
+cv.addEventListener('pointermove',e=>{if(pointer)pointer=pos(e);});
+addEventListener('pointerup',()=>pointer=null);
+function step(dt){
+ t+=dt;
+ if(state!=='play'){parts.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=240*dt;p.l-=dt;});parts=parts.filter(p=>p.l>0);return;}
+ time-=dt;if(time<=0){time=0;state=stars>=20?'win':'over';}
+ gustT-=dt;if(gustT<=0){gust=R(-1,1);gustT=R(3,6);}
+ let ax=0,ay=0;
+ if(auto){let best=null,bd=1e9;for(const s of starList){const d=(s.x-kite.x)**2+(s.y-kite.y)**2;if(d<bd){bd=d;best=s;}}
+   for(const c of clouds){if(Math.abs(c.x-kite.x)<150&&Math.abs(c.y-kite.y)<90)ay+=kite.y<c.y?-1:1;}
+   if(best){ax=cl((best.x-kite.x)/90,-1,1);ay+=cl((best.y-kite.y)/90,-1,1);}}
+ if(keys.ArrowLeft||keys.a)ax-=1;if(keys.ArrowRight||keys.d)ax+=1;
+ if(keys.ArrowUp||keys.w)ay-=1;if(keys.ArrowDown||keys.s)ay+=1;
+ if(pointer){ax+=cl((pointer.x-kite.x)/80,-1,1);ay+=cl((pointer.y-kite.y)/80,-1,1);}
+ kite.vx+= (ax*620+gust*120)*dt;kite.vy+=(ay*620-40)*dt;
+ kite.vx*=Math.pow(.12,dt);kite.vy*=Math.pow(.12,dt);
+ kite.x=cl(kite.x+kite.vx*dt,50,W-50);kite.y=cl(kite.y+kite.vy*dt,45,H-130);
+ kite.tilt=cl(kite.vx/700,-.6,.6)+Math.sin(t*3)*.06;
+ for(const s of starList){if((s.x-kite.x)**2+(s.y-kite.y)**2<48**2){stars++;score+=100;burst(s.x,s.y,'#ffd94d',14);s.x=R(120,W-60);s.y=R(60,H-170);if(stars>=20)state='win';}}
+ for(const c of clouds){c.x-=c.v*dt;if(c.x<-140){c.x=W+R(40,300);c.y=R(50,H-200);}
+   if(Math.abs(c.x-kite.x)<62*c.s&&Math.abs(c.y-kite.y)<34*c.s&&!c.hit){c.hit=1;health--;shake=10;burst(kite.x,kite.y,'#b9c4ff',18);if(health<=0)state='over';}
+   if(Math.abs(c.x-kite.x)>150)c.hit=0;}
+ for(const r of rivals){r.y+=Math.sin(t*1.4+r.ph)*34*dt;r.x+=Math.cos(t*.7+r.ph)*22*dt;
+   if((r.x-kite.x)**2+(r.y-kite.y)**2<44**2&&!r.cut){r.cut=1;score+=250;burst(r.x,r.y,'hsl('+r.hue+' 90% 65%)',22);setTimeout(()=>{r.cut=0;r.x=R(500,W-80);r.y=R(70,H-220);},600);}}
+ score+=dt*2;shake=Math.max(0,shake-40*dt);
+ parts.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=240*dt;p.l-=dt;});parts=parts.filter(p=>p.l>0);
+}
+function drawKite(px,py,s,hue,tilt,tail){
+ x.save();x.translate(px,py);x.rotate(tilt);x.scale(s,s);
+ x.beginPath();x.moveTo(0,-42);x.lineTo(30,0);x.lineTo(0,52);x.lineTo(-30,0);x.closePath();
+ const g=x.createLinearGradient(-30,-42,30,52);g.addColorStop(0,'hsl('+hue+' 95% 68%)');g.addColorStop(1,'hsl('+((hue+50)%360)+' 95% 48%)');
+ x.fillStyle=g;x.fill();x.lineWidth=3;x.strokeStyle='#fff8';x.stroke();
+ x.beginPath();x.moveTo(0,-42);x.lineTo(0,52);x.moveTo(-30,0);x.lineTo(30,0);x.strokeStyle='#0003';x.lineWidth=2;x.stroke();
+ x.beginPath();x.arc(0,-4,8,0,7);x.fillStyle='#fff';x.fill();
+ x.restore();
+ x.beginPath();x.moveTo(px,py+50*s);
+ for(let i=1;i<=5;i++)x.lineTo(px+Math.sin(t*5+i+tail)*14*i/2,py+(50+i*17)*s);
+ x.strokeStyle='hsl('+hue+' 90% 70%)';x.lineWidth=3;x.stroke();
+ for(let i=1;i<=4;i++){const bx=px+Math.sin(t*5+i+tail)*14*i/2,by=py+(50+i*17)*s;
+  x.fillStyle=i%2?'#ffd94d':'#ff5d8f';x.beginPath();x.moveTo(bx-8,by);x.lineTo(bx+8,by);x.lineTo(bx,by+10);x.closePath();x.fill();}
+}
+function draw(){
+ x.save();if(shake)x.translate(R(-shake,shake),R(-shake,shake));
+ const sky=x.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#2b1a5e');sky.addColorStop(.45,'#8e3a7d');sky.addColorStop(.78,'#ff7e47');sky.addColorStop(1,'#ffc65c');
+ x.fillStyle=sky;x.fillRect(-20,-20,W+40,H+40);
+ x.beginPath();x.arc(770,405,62,0,7);x.fillStyle='#ffe9a8';x.fill();
+ x.beginPath();x.arc(770,405,86,0,7);x.fillStyle='#ffd94d33';x.fill();
+ for(let i=0;i<70;i++){x.fillStyle='rgba(255,255,255,'+(.25+.55*Math.abs(Math.sin(i*7+t)))+')';x.fillRect((i*137)%W,(i*53)%250,2,2);}
+ // rooftops
+ x.fillStyle='#241040';let bx=-10;const hs=[70,105,60,120,80,95,65,110,75,90,60,100];
+ for(let i=0;i<hs.length;i++){const bw=92;x.fillRect(bx,H-hs[i],bw,hs[i]);
+  x.beginPath();x.moveTo(bx-4,H-hs[i]);x.lineTo(bx+bw/2,H-hs[i]-30);x.lineTo(bx+bw+4,H-hs[i]);x.closePath();x.fillStyle='#180a30';x.fill();x.fillStyle='#241040';
+  for(let wy=0;wy<3;wy++)for(let wx=0;wx<3;wx++)if((i+wy+wx)%2){x.fillStyle='#ffd94dcc';x.fillRect(bx+14+wx*26,H-hs[i]+16+wy*24,10,13);x.fillStyle='#241040';}
+  bx+=bw;}
+ // string to rooftop hand
+ x.beginPath();x.moveTo(150,H-78);x.quadraticCurveTo((150+kite.x)/2,Math.max(kite.y,H-160),kite.x,kite.y+34);
+ x.strokeStyle='rgba(255,255,255,.75)';x.lineWidth=1.6;x.stroke();
+ for(const r of rivals)if(!r.cut)drawKite(r.x,r.y,.62,r.hue,Math.sin(t*2+r.ph)*.25,r.ph);
+ for(const s of starList){const p=1+Math.sin(t*4+s.ph)*.18;x.save();x.translate(s.x,s.y);x.scale(p,p);x.rotate(t+s.ph);
+  x.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5,r=i%2?6:14;x.lineTo(Math.cos(a)*r,Math.sin(a)*r);}x.closePath();
+  x.fillStyle='#ffd94d';x.shadowColor='#ffd94d';x.shadowBlur=16;x.fill();x.restore();}
+ for(const c of clouds){x.save();x.translate(c.x,c.y);x.scale(c.s,c.s);x.fillStyle='#3d3566';
+  [[0,0,52,30],[-38,8,38,22],[40,8,42,24]].forEach(e=>{x.beginPath();x.ellipse(e[0],e[1],e[2],e[3],0,0,7);x.fill();});
+  x.fillStyle='#ffd94d';x.beginPath();x.moveTo(2,22);x.lineTo(-10,52);x.lineTo(4,50);x.lineTo(-6,78);x.lineTo(20,44);x.lineTo(7,44);x.lineTo(18,22);x.closePath();x.fill();x.restore();}
+ drawKite(kite.x,kite.y,1,348,kite.tilt,0);
+ for(const p of parts){x.globalAlpha=cl(p.l,0,1);x.fillStyle=p.col;x.fillRect(p.x-3,p.y-3,6,6);}x.globalAlpha=1;
+ // HUD
+ x.fillStyle='rgba(20,8,45,.72)';x.beginPath();x.roundRect(14,12,430,46,12);x.fill();
+ x.fillStyle='#fff';x.font='bold 21px system-ui';x.textAlign='left';
+ x.fillText('★ '+stars+'/20   Skor '+Math.floor(score)+'   ⏱ '+Math.ceil(time)+'   Senar '+'♥'.repeat(Math.max(0,health)),28,42);
+ x.font='bold 17px system-ui';x.textAlign='right';
+ x.fillText(gust>.25?'Angin →':gust<-.25?'← Angin':'Angin tenang',W-24,40);
+ if(state!=='play'){x.fillStyle='rgba(18,6,40,.62)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='#fff';
+  x.font='900 58px system-ui';x.fillText(state==='win'?'JUARA FESTIVAL! 🏆':state==='over'?'LAYANGAN PUTUS':'LAYANG-LAYANG',W/2,205);
+  x.font='700 30px system-ui';x.fillStyle='#ffd94d';x.fillText('Festival Langit Senja',W/2,248);
+  x.font='21px system-ui';x.fillStyle='#fff';
+  const lines=state==='title'?['Kumpulkan 20 bintang angin sebelum senja habis.','Hindari awan badai, senggol layangan rival buat +250.','Panah / WASD / seret layar — klik atau spasi buat mulai.']
+   :['Bintang '+stars+'/20 · Skor '+Math.floor(score),'Klik atau tekan spasi buat main lagi.'];
+  lines.forEach((l,i)=>x.fillText(l,W/2,300+i*34));}
+ x.restore();
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;step(dt);draw();requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+window.__game={reset,autopilot:()=>{auto=true;reset();},get state(){return state;},get stars(){return stars;},get score(){return Math.floor(score);},get health(){return health;}};
+</script></body></html>
